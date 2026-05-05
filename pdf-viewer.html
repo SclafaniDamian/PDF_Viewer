@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF Viewer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f0f0f0;
+      --toolbar-bg: #ffffff;
+      --toolbar-border: #e2e2e2;
+      --btn-hover: #f0f0f0;
+      --btn-active: #e4e4e4;
+      --accent: #1a73e8;
+      --accent-hover: #1557b0;
+      --text-primary: #1f1f1f;
+      --text-secondary: #5f6368;
+      --text-muted: #9aa0a6;
+      --input-border: #dadce0;
+      --input-focus: #1a73e8;
+      --shadow-sm: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.08);
+      --shadow-md: 0 4px 12px rgba(0,0,0,0.10), 0 2px 6px rgba(0,0,0,0.07);
+      --shadow-lg: 0 8px 30px rgba(0,0,0,0.12), 0 4px 12px rgba(0,0,0,0.08);
+      --page-shadow: 0 2px 8px rgba(0,0,0,0.15), 0 8px 24px rgba(0,0,0,0.10);
+      --radius-sm: 6px;
+      --radius-md: 8px;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-size: 14px;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── TOP TOOLBAR ─────────────────────────────────── */
+    #toolbar {
+      flex-shrink: 0;
+      height: 56px;
+      background: var(--toolbar-bg);
+      border-bottom: 1px solid var(--toolbar-border);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 8px;
+      box-shadow: var(--shadow-sm);
+      z-index: 20;
+    }
+
+    .toolbar-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-right: 8px;
+    }
+    .toolbar-logo svg { flex-shrink: 0; }
+    .toolbar-logo span {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: -0.3px;
+    }
+
+    .toolbar-divider {
+      width: 1px;
+      height: 24px;
+      background: var(--toolbar-border);
+      margin: 0 4px;
+      flex-shrink: 0;
+    }
+
+    #filename-pill {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: #f8f9fa;
+      border: 1px solid var(--toolbar-border);
+      border-radius: 20px;
+      padding: 4px 10px 4px 8px;
+      max-width: 260px;
+      overflow: hidden;
+    }
+    #filename-pill svg { flex-shrink: 0; color: var(--accent); }
+    #filename-text {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .spacer { flex: 1; }
+
+    /* Page navigation in toolbar */
+    #page-nav {
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border: none;
+      background: transparent;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition: background 0.15s, color 0.15s;
+      flex-shrink: 0;
+    }
+    .icon-btn:hover:not(:disabled) {
+      background: var(--btn-hover);
+      color: var(--text-primary);
+    }
+    .icon-btn:active:not(:disabled) { background: var(--btn-active); }
+    .icon-btn:disabled { opacity: 0.35; cursor: default; }
+
+    .page-counter {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    #page-input {
+      width: 44px;
+      height: 28px;
+      border: 1px solid var(--input-border);
+      border-radius: var(--radius-sm);
+      background: #fff;
+      color: var(--text-primary);
+      text-align: center;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      -moz-appearance: textfield;
+    }
+    #page-input::-webkit-outer-spin-button,
+    #page-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+    #page-input:focus {
+      border-color: var(--input-focus);
+      box-shadow: 0 0 0 3px rgba(26,115,232,0.15);
+    }
+    #total-pages { color: var(--text-muted); }
+
+    /* Zoom controls */
+    #zoom-controls {
+      display: none;
+      align-items: center;
+      gap: 4px;
+    }
+    #zoom-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      min-width: 40px;
+      text-align: center;
+    }
+
+    /* Open button */
+    .open-btn {
+      height: 32px;
+      padding: 0 14px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, box-shadow 0.15s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .open-btn:hover { background: var(--accent-hover); box-shadow: var(--shadow-sm); }
+    .open-btn:active { background: #1246a0; }
+
+    #file-input { display: none; }
+
+    /* ── MAIN AREA ──────────────────────────────────── */
+    #main {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+    }
+
+    /* ── DROP ZONE ──────────────────────────────────── */
+    #drop-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      width: 100%;
+      min-height: calc(100vh - 56px);
+      padding: 40px;
+      cursor: default;
+    }
+
+    .drop-card {
+      background: #fff;
+      border: 2px dashed #d0d5dd;
+      border-radius: 16px;
+      padding: 56px 64px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      text-align: center;
+      max-width: 420px;
+      width: 100%;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      box-shadow: var(--shadow-sm);
+    }
+    .drop-card.drag-over {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px rgba(26,115,232,0.12), var(--shadow-md);
+      background: #fafcff;
+    }
+
+    .drop-icon {
+      width: 64px;
+      height: 64px;
+      background: #f0f4ff;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 8px;
+    }
+
+    .drop-card h2 {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: -0.3px;
+    }
+    .drop-card p {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin-top: -4px;
+    }
+
+    .drop-btn {
+      margin-top: 8px;
+      height: 36px;
+      padding: 0 20px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      transition: background 0.15s;
+    }
+    .drop-btn:hover { background: var(--accent-hover); }
+
+    /* ── VIEWER ─────────────────────────────────────── */
+    #viewer {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 24px 100px;
+      width: 100%;
+      min-height: 100%;
+    }
+
+    #canvas-wrapper {
+      position: relative;
+      max-width: 100%;
+    }
+
+    #pdf-canvas {
+      display: block;
+      max-width: 100%;
+      border-radius: 3px;
+      box-shadow: var(--page-shadow);
+      background: #fff;
+    }
+
+    /* ── FLOATING BOTTOM BAR ────────────────────────── */
+    #bottom-bar {
+      display: none;
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(30, 30, 30, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px;
+      padding: 6px 10px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.25), 0 2px 8px rgba(0,0,0,0.15);
+      display: none;
+      align-items: center;
+      gap: 2px;
+      z-index: 30;
+    }
+
+    .bar-btn {
+      width: 34px;
+      height: 34px;
+      border: none;
+      background: transparent;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255,255,255,0.75);
+      transition: background 0.15s, color 0.15s;
+      flex-shrink: 0;
+    }
+    .bar-btn:hover:not(:disabled) {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+    }
+    .bar-btn:active:not(:disabled) { background: rgba(255,255,255,0.18); }
+    .bar-btn:disabled { opacity: 0.3; cursor: default; }
+
+    .bar-divider {
+      width: 1px;
+      height: 20px;
+      background: rgba(255,255,255,0.15);
+      margin: 0 4px;
+      flex-shrink: 0;
+    }
+
+    .bar-page-counter {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      color: rgba(255,255,255,0.6);
+      padding: 0 4px;
+    }
+    #bar-page-input {
+      width: 40px;
+      height: 26px;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 5px;
+      background: rgba(255,255,255,0.1);
+      color: #fff;
+      text-align: center;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s;
+      -moz-appearance: textfield;
+    }
+    #bar-page-input::-webkit-outer-spin-button,
+    #bar-page-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+    #bar-page-input:focus {
+      border-color: rgba(255,255,255,0.5);
+      background: rgba(255,255,255,0.15);
+    }
+    #bar-total { color: rgba(255,255,255,0.4); }
+
+    #bar-zoom-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: rgba(255,255,255,0.55);
+      min-width: 38px;
+      text-align: center;
+    }
+
+    /* ── LOADING OVERLAY ────────────────────────────── */
+    #loading {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(255,255,255,0.7);
+      backdrop-filter: blur(4px);
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+    }
+    .loader-box {
+      background: #fff;
+      border-radius: 12px;
+      padding: 28px 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      box-shadow: var(--shadow-lg);
+    }
+    .spinner {
+      width: 36px; height: 36px;
+      border: 3px solid #e8eaf0;
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.65s linear infinite;
+    }
+    .loader-box p {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<!-- TOOLBAR -->
+<div id="toolbar">
+  <div class="toolbar-logo">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+      <rect width="24" height="24" rx="5" fill="#1a73e8"/>
+      <path d="M6 4h8l4 4v12a1 1 0 01-1 1H7a1 1 0 01-1-1V5a1 1 0 011-1z" fill="none" stroke="white" stroke-width="1.4"/>
+      <path d="M14 4v4h4" stroke="white" stroke-width="1.4" stroke-linejoin="round"/>
+      <line x1="9" y1="13" x2="15" y2="13" stroke="white" stroke-width="1.3" stroke-linecap="round"/>
+      <line x1="9" y1="16" x2="13" y2="16" stroke="white" stroke-width="1.3" stroke-linecap="round"/>
+    </svg>
+    <span>PDF Viewer</span>
+  </div>
+
+  <div class="toolbar-divider"></div>
+
+  <div id="filename-pill">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>
+    </svg>
+    <span id="filename-text"></span>
+  </div>
+
+  <div class="spacer"></div>
+
+  <!-- Page nav (shown after load) -->
+  <div id="page-nav">
+    <button class="icon-btn" id="first-btn" title="First page">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>
+      </svg>
+    </button>
+    <button class="icon-btn" id="prev-btn" title="Previous page">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 18 9 12 15 6"/>
+      </svg>
+    </button>
+    <div class="page-counter">
+      <input type="number" id="page-input" min="1" value="1">
+      <span id="total-pages">/ —</span>
+    </div>
+    <button class="icon-btn" id="next-btn" title="Next page">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="9 18 15 12 9 6"/>
+      </svg>
+    </button>
+    <button class="icon-btn" id="last-btn" title="Last page">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/>
+      </svg>
+    </button>
+
+    <div class="toolbar-divider"></div>
+  </div>
+
+  <div id="zoom-controls">
+    <button class="icon-btn" id="zoom-out" title="Zoom out">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/>
+      </svg>
+    </button>
+    <span id="zoom-label">100%</span>
+    <button class="icon-btn" id="zoom-in" title="Zoom in">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/>
+      </svg>
+    </button>
+    <div class="toolbar-divider"></div>
+  </div>
+
+  <button class="open-btn" onclick="document.getElementById('file-input').click()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+    </svg>
+    Open PDF
+  </button>
+  <input type="file" id="file-input" accept=".pdf">
+</div>
+
+<!-- MAIN SCROLL AREA -->
+<div id="main">
+
+  <!-- DROP ZONE -->
+  <div id="drop-zone">
+    <div class="drop-card" id="drop-card">
+      <div class="drop-icon">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
+          <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke="#1a73e8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="14 2 14 8 20 8" stroke="#1a73e8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="12" y1="18" x2="12" y2="12" stroke="#1a73e8" stroke-width="1.6" stroke-linecap="round"/>
+          <polyline points="9 15 12 12 15 15" stroke="#1a73e8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h2>Open a PDF file</h2>
+      <p>Drag and drop your PDF here,<br>or click the button below to browse</p>
+      <button class="drop-btn" onclick="document.getElementById('file-input').click()">Choose file</button>
+    </div>
+  </div>
+
+  <!-- VIEWER -->
+  <div id="viewer">
+    <div id="canvas-wrapper">
+      <canvas id="pdf-canvas"></canvas>
+    </div>
+  </div>
+
+</div>
+
+<!-- FLOATING BOTTOM BAR -->
+<div id="bottom-bar">
+  <button class="bar-btn" id="bar-first" title="First page">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/>
+    </svg>
+  </button>
+  <button class="bar-btn" id="bar-prev" title="Previous page">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="15 18 9 12 15 6"/>
+    </svg>
+  </button>
+  <div class="bar-page-counter">
+    <input type="number" id="bar-page-input" min="1" value="1">
+    <span id="bar-total">/ —</span>
+  </div>
+  <button class="bar-btn" id="bar-next" title="Next page">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="9 18 15 12 9 6"/>
+    </svg>
+  </button>
+  <button class="bar-btn" id="bar-last" title="Last page">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/>
+    </svg>
+  </button>
+  <div class="bar-divider"></div>
+  <button class="bar-btn" id="bar-zoom-out" title="Zoom out">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/>
+    </svg>
+  </button>
+  <span id="bar-zoom-label">100%</span>
+  <button class="bar-btn" id="bar-zoom-in" title="Zoom in">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/>
+    </svg>
+  </button>
+</div>
+
+<!-- LOADING -->
+<div id="loading">
+  <div class="loader-box">
+    <div class="spinner"></div>
+    <p>Loading document…</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  let pdfDoc = null;
+  let currentPage = 1;
+  let scale = 1.25;
+  let rendering = false;
+  let renderTask = null;
+
+  // Elements
+  const canvas      = document.getElementById('pdf-canvas');
+  const ctx         = canvas.getContext('2d');
+  const dropZone    = document.getElementById('drop-zone');
+  const dropCard    = document.getElementById('drop-card');
+  const viewer      = document.getElementById('viewer');
+  const bottomBar   = document.getElementById('bottom-bar');
+  const loading     = document.getElementById('loading');
+  const fileInput   = document.getElementById('file-input');
+  const filenamePill = document.getElementById('filename-pill');
+  const filenameText = document.getElementById('filename-text');
+  const pageNav     = document.getElementById('page-nav');
+  const zoomControls = document.getElementById('zoom-controls');
+
+  // Toolbar controls
+  const pageInput   = document.getElementById('page-input');
+  const totalPages  = document.getElementById('total-pages');
+  const prevBtn     = document.getElementById('prev-btn');
+  const nextBtn     = document.getElementById('next-btn');
+  const firstBtn    = document.getElementById('first-btn');
+  const lastBtn     = document.getElementById('last-btn');
+  const zoomIn      = document.getElementById('zoom-in');
+  const zoomOut     = document.getElementById('zoom-out');
+  const zoomLabel   = document.getElementById('zoom-label');
+
+  // Bar controls
+  const barPageInput = document.getElementById('bar-page-input');
+  const barTotal     = document.getElementById('bar-total');
+  const barPrev      = document.getElementById('bar-prev');
+  const barNext      = document.getElementById('bar-next');
+  const barFirst     = document.getElementById('bar-first');
+  const barLast      = document.getElementById('bar-last');
+  const barZoomIn    = document.getElementById('bar-zoom-in');
+  const barZoomOut   = document.getElementById('bar-zoom-out');
+  const barZoomLabel = document.getElementById('bar-zoom-label');
+
+  function showLoading(v) { loading.style.display = v ? 'flex' : 'none'; }
+
+  async function loadPDF(arrayBuffer) {
+    showLoading(true);
+    try {
+      pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      currentPage = 1;
+      scale = fitScale();
+      updateZoomLabels();
+      await renderPage(currentPage);
+
+      // Show viewer, hide drop zone
+      dropZone.style.display = 'none';
+      viewer.style.display = 'flex';
+      bottomBar.style.display = 'flex';
+      pageNav.style.display = 'flex';
+      zoomControls.style.display = 'flex';
+      filenamePill.style.display = 'flex';
+      updateControls();
+    } catch (err) {
+      alert('Could not load PDF: ' + err.message);
+    } finally {
+      showLoading(false);
+    }
+  }
+
+  function fitScale() {
+    const maxW = Math.min(window.innerWidth - 64, 960);
+    const base = 612; // standard letter width in pts
+    return Math.min(1.8, Math.max(0.5, maxW / base));
+  }
+
+  async function renderPage(num) {
+    if (renderTask) {
+      renderTask.cancel();
+      renderTask = null;
+    }
+    rendering = true;
+    const page = await pdfDoc.getPage(num);
+    const viewport = page.getViewport({ scale });
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width  = Math.floor(viewport.width  * dpr);
+    canvas.height = Math.floor(viewport.height * dpr);
+    canvas.style.width  = Math.floor(viewport.width)  + 'px';
+    canvas.style.height = Math.floor(viewport.height) + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    renderTask = page.render({ canvasContext: ctx, viewport });
+    try {
+      await renderTask.promise;
+    } catch (e) {
+      if (e?.name !== 'RenderingCancelledException') console.error(e);
+    }
+    renderTask = null;
+    rendering = false;
+
+    pageInput.value = num;
+    barPageInput.value = num;
+    totalPages.textContent = '/ ' + pdfDoc.numPages;
+    barTotal.textContent   = '/ ' + pdfDoc.numPages;
+    updateControls();
+  }
+
+  function updateControls() {
+    if (!pdfDoc) return;
+    const first = currentPage <= 1;
+    const last  = currentPage >= pdfDoc.numPages;
+    prevBtn.disabled  = barPrev.disabled  = first;
+    firstBtn.disabled = barFirst.disabled = first;
+    nextBtn.disabled  = barNext.disabled  = last;
+    lastBtn.disabled  = barLast.disabled  = last;
+    pageInput.max = barPageInput.max = pdfDoc.numPages;
+  }
+
+  function updateZoomLabels() {
+    const t = Math.round(scale * 100) + '%';
+    zoomLabel.textContent    = t;
+    barZoomLabel.textContent = t;
+  }
+
+  function goToPage(n) {
+    if (!pdfDoc) return;
+    n = Math.max(1, Math.min(pdfDoc.numPages, n));
+    currentPage = n;
+    renderPage(currentPage);
+  }
+
+  function changeZoom(delta) {
+    const steps = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+    let idx = steps.findIndex(s => s >= scale - 0.01);
+    if (idx === -1) idx = steps.length - 1;
+    idx = Math.max(0, Math.min(steps.length - 1, idx + delta));
+    scale = steps[idx];
+    updateZoomLabels();
+    renderPage(currentPage);
+  }
+
+  // Toolbar wiring
+  prevBtn.onclick  = barPrev.onclick  = () => goToPage(currentPage - 1);
+  nextBtn.onclick  = barNext.onclick  = () => goToPage(currentPage + 1);
+  firstBtn.onclick = barFirst.onclick = () => goToPage(1);
+  lastBtn.onclick  = barLast.onclick  = () => goToPage(pdfDoc?.numPages ?? 1);
+
+  zoomIn.onclick  = barZoomIn.onclick  = () => changeZoom(+1);
+  zoomOut.onclick = barZoomOut.onclick = () => changeZoom(-1);
+
+  function onPageInputChange(input) {
+    const n = parseInt(input.value);
+    if (!isNaN(n)) goToPage(n);
+  }
+  pageInput.addEventListener('change', () => onPageInputChange(pageInput));
+  pageInput.addEventListener('keydown', e => { if (e.key === 'Enter') onPageInputChange(pageInput); });
+  barPageInput.addEventListener('change', () => onPageInputChange(barPageInput));
+  barPageInput.addEventListener('keydown', e => { if (e.key === 'Enter') onPageInputChange(barPageInput); });
+
+  // Keyboard nav
+  document.addEventListener('keydown', e => {
+    if (!pdfDoc) return;
+    if (document.activeElement === pageInput || document.activeElement === barPageInput) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
+      e.preventDefault(); goToPage(currentPage + 1);
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+      e.preventDefault(); goToPage(currentPage - 1);
+    }
+    if (e.key === 'Home') { e.preventDefault(); goToPage(1); }
+    if (e.key === 'End')  { e.preventDefault(); goToPage(pdfDoc.numPages); }
+    if ((e.ctrlKey || e.metaKey) && e.key === '=') { e.preventDefault(); changeZoom(+1); }
+    if ((e.ctrlKey || e.metaKey) && e.key === '-') { e.preventDefault(); changeZoom(-1); }
+  });
+
+  // Mouse wheel zoom
+  document.getElementById('main').addEventListener('wheel', e => {
+    if (!pdfDoc || !e.ctrlKey) return;
+    e.preventDefault();
+    changeZoom(e.deltaY < 0 ? +1 : -1);
+  }, { passive: false });
+
+  // File input
+  fileInput.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    filenameText.textContent = file.name;
+    file.arrayBuffer().then(loadPDF);
+    fileInput.value = '';
+  });
+
+  // Drag and drop
+  const main = document.getElementById('main');
+  main.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropCard.classList.add('drag-over');
+  });
+  main.addEventListener('dragleave', e => {
+    if (!e.relatedTarget || !main.contains(e.relatedTarget)) {
+      dropCard.classList.remove('drag-over');
+    }
+  });
+  main.addEventListener('drop', e => {
+    e.preventDefault();
+    dropCard.classList.remove('drag-over');
+    const file = [...e.dataTransfer.files].find(f => f.type === 'application/pdf');
+    if (file) {
+      filenameText.textContent = file.name;
+      file.arrayBuffer().then(loadPDF);
+    }
+  });
+
+  // Respond to window resize
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (!pdfDoc) return;
+      scale = fitScale();
+      updateZoomLabels();
+      renderPage(currentPage);
+    }, 200);
+  });
+</script>
+</body>
+</html>
